@@ -288,3 +288,48 @@ def test_file_summary_markdown():
     assert output
     assert isinstance(output, rich.panel.Panel)
     output = cli_inference.create_file_summary_markdown("fs", 3, Path("."), [".jpg", ".png"])
+
+
+def test_cached_model_snapshot_skips_when_offline_and_missing(monkeypatch, cached_model_snapshot) -> None:
+    import huggingface_hub
+    from huggingface_hub.utils import LocalEntryNotFoundError
+
+    def _raise_missing(repo_id: str, *, local_files_only: bool = False) -> str:
+        assert local_files_only is True
+        raise LocalEntryNotFoundError("not cached")
+
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", _raise_missing)
+    with pytest.raises(pytest.skip.Exception):
+        cached_model_snapshot(MODEL_ID)
+
+
+@pytest.mark.parametrize("offline_value", ["0", None])
+def test_cached_model_snapshot_reraises_when_online(monkeypatch, cached_model_snapshot, offline_value) -> None:
+    import huggingface_hub
+    from huggingface_hub.utils import LocalEntryNotFoundError
+
+    def _raise_missing(repo_id: str, *, local_files_only: bool = False) -> str:
+        assert local_files_only is False
+        raise LocalEntryNotFoundError("network error")
+
+    if offline_value is None:
+        monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+    else:
+        monkeypatch.setenv("HF_HUB_OFFLINE", offline_value)
+    monkeypatch.setattr(huggingface_hub, "snapshot_download", _raise_missing)
+    with pytest.raises(LocalEntryNotFoundError):
+        cached_model_snapshot(MODEL_ID)
+
+
+@pytest.mark.integration
+@pytest.mark.datafiles(os.path.join(FIXTURE_DIR, "fly_fse.jpg"))
+def test_huggingface_inference_session_integration(datafiles, cached_model_snapshot) -> None:
+    snapshot_path = cached_model_snapshot(MODEL_ID)
+    session = cli_inference.HuggingFaceInferenceSession(snapshot_path)
+    files = list(Path(datafiles).rglob("*.jpg"))
+    batch, bad_batch = cli_inference.try_predict_batch(files, session, bs=1)
+    assert files
+    assert bad_batch is False
+    assert isinstance(batch, inference.MultiPredictionBatch)
+    assert len(batch.batch) == 1

@@ -36,11 +36,18 @@ def ty(session: nox.Session) -> None:
 
 @nox.session(python=python_versions)
 def tests(session: nox.Session) -> None:
-    """Run the test suite under coverage."""
+    """Run the fast offline test suite under coverage."""
     session.install(".[dev]")
-    session.run("coverage", "run", "-m", "pytest", *session.posargs)
+    session.run("coverage", "run", "-m", "pytest", *session.posargs, env={"HF_HUB_OFFLINE": "1"})
     if not session.posargs:
         session.run("coverage", "report")
+
+
+@nox.session(name="tests-integration", python=python_versions[0])
+def tests_integration(session: nox.Session) -> None:
+    """Run integration tests that use real Hugging Face Hub models."""
+    session.install(".[dev]")
+    session.run("pytest", "-m", "integration", *session.posargs)
 
 
 @nox.session(python=python_versions)

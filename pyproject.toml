@@ -54,6 +54,12 @@ docs = [
     "myst-parser>=3.0",
 ]
 
+[tool.pytest.ini_options]
+addopts = ["-m", "not integration"]
+markers = [
+    "integration: tests requiring live or cached Hugging Face Hub downloads (deselected by default)",
+]
+
 [tool.coverage.paths]
 source = ["src", "*/site-packages"]
 
